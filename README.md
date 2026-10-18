@@ -151,7 +151,7 @@ alphabetically by those labels. The heading appears only when it contains direct
 Paths already displayed as properties in a component group are excluded by exact full path, so each column has one
 highlighted row. Deeper paths remain in “others” unless a component group displays that exact property.
 Its checkbox adds missing columns when checked and removes selected columns when unchecked, including temporarily
-retained rows. Its name adds missing columns;
+retained rows. Its name toggles the group in the same way as its checkbox;
 the checkbox is indeterminate when only some rows are selected.
 Intermediate path segments include their following chevron and space in one navigation target;
 they open the chosen object without selecting a property; the final name and checkbox keep
@@ -175,9 +175,10 @@ object views. Empty groups are omitted. Search results remain a single list.
 
 Direct properties outside these groups appear under “others”, before existing nested column paths that have no row
 in a component group. The “others” heading appears only when another row precedes it.
-Group checkboxes reflect complete or partial usage; clicking a heading or checking its checkbox
-adds only missing properties through the existing batch selection. Unchecking a group checkbox removes its selected
-properties through the same batch selection. Functional headings have no navigation or locate button.
+Group checkboxes reflect complete or partial usage. Clicking a heading toggles its checkbox:
+a completely selected group removes its selected properties; an unchecked or indeterminate group adds only missing
+properties through the existing batch selection. Clicking the checkbox uses the same batch selection.
+Functional headings have no navigation or locate button.
 The framework metadata adapter supplies the groups from `@Group`, including inherited declarations and translated
 labels, after filtering authorised properties.
 
@@ -206,8 +207,9 @@ one `Outcome` per intention; consumers with only `select` keep sequential select
 selection event and acknowledgement. `usedPaths` reflects pending single and group checks synchronously, before
 metadata resolution or consumer calls. Host configuration remains authoritative once the operation settles; disposal
 aborts the entire batch. The group checkbox is checked when all
-children are present and indeterminate when only some are present. Checking its checkbox or clicking its name adds
-missing children from that displayed group; unchecking its checkbox removes selected children in one batch.
+children are present and indeterminate when only some are present. Clicking its name toggles the group like its
+checkbox: a completely selected group removes its selected children; an unchecked or indeterminate group adds
+missing children from that displayed group. Both operations use one batch.
 An “others” heading has a chevron opening its relation; functional headings have no navigation control.
 Group headings are never highlighted as used,
 including when their relation itself is selected in the ordinary list.
