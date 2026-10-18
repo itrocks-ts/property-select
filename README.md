@@ -203,7 +203,8 @@ missing children; unchecking its checkbox removes selected children in one batch
 Group headings are never highlighted as used,
 including when their relation itself is selected in the ordinary list.
 The group has no locate control and cannot transport or select the relation itself.
-The framework metadata adapter supplies `component` from `@Component`.
+The framework metadata adapter sets `component` for relations marked `@Component` or
+[`@Expand`](https://github.com/itrocks-ts/property-expand). Both use the same group presentation and selection behaviour.
 
 ## Descendant search
 
