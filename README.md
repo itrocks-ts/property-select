@@ -186,8 +186,10 @@ labels, after filtering authorised properties.
 A relation marked `component: true` in `PropertyDescription` also appears as a group after the functional groups
 and “others”. Its ordinary relation row stays selectable in the main list.
 The related object's functional groups are preserved, with remaining direct properties under “others”.
+At each expanded level, functional groups appear first and “others” follows them. When no non-empty functional
+group precedes it at that level, omit the “others” suffix and use only the relation's expansion path.
 Nested expanded relations are explored recursively. Every heading includes its complete expansion path,
-such as “Film › Overview” or “Film › Cast › others”. Each group displays its authorised properties alphabetically,
+such as “Film › Overview” or “Film › Cast”. Each group displays its authorised properties alphabetically,
 using their full paths and the usual checkboxes, navigation, highlighting, locate controls and transport gestures.
 Empty groups are omitted. Groups appear in ordinary object views, not search results.
 

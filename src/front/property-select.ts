@@ -350,8 +350,7 @@ export class PropertySelectView
 			}
 		}
 		if (search.status === 'idle') {
-			const groups = this.expandedGroups().sort((a, b) =>
-				a.property.label.localeCompare(b.property.label, undefined, { sensitivity: 'base' }))
+			const groups = this.expandedGroups()
 			for (const group of groups) {
 				results = [...results, { depth: 0, group: true, property: group.property, segments: [] },
 					...[...group.properties].sort((a, b) =>
@@ -425,13 +424,17 @@ export class PropertySelectView
 
 	private expandedGroups()
 	{
-		return this.selector.componentGroups.flatMap(group => {
-			const groups = this.propertyGroups(group, group.property)
+		return [...this.selector.componentGroups].sort((a, b) =>
+			a.property.label.localeCompare(b.property.label, undefined, { sensitivity: 'base' })).flatMap(group => {
+			const groups = this.propertyGroups(group, group.property).sort((a, b) =>
+				a.property.label.localeCompare(b.property.label, undefined, { sensitivity: 'base' }))
 			const grouped = new Set(groups.flatMap(group => group.properties.map(property => property.path)))
 			const properties = group.properties.filter(property => !grouped.has(property.path))
 			if (properties.length) groups.push({
 				property: { ...group.property, kind: 'relation',
-					label: `${group.property.label} › ${this.selector.translate('Others').toLocaleLowerCase()}` },
+					label: groups.length
+						? `${group.property.label} › ${this.selector.translate('Others').toLocaleLowerCase()}`
+						: group.property.label },
 				properties
 			})
 			return groups
