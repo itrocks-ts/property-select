@@ -334,11 +334,12 @@ export class PropertySelectView
 			}
 			const related = context.path ? [] : alphabetical([...this.related.values()])
 			if (ordinary.length || related.length) {
-				results = [...results, {
+				if (results.length) results = [...results, {
 					depth: 0, group: true, segments: [],
 					property: { kind: 'terminal', label: this.selector.translate('Others').toLocaleLowerCase(), name: 'others',
 						order: 0, path: othersGroup }
-				}, ...alphabetical(ordinary).map(property => ({ depth: 0, property, segments: [] })),
+				}]
+				results = [...results, ...alphabetical(ordinary).map(property => ({ depth: 0, property, segments: [] })),
 				...related.map(property => ({
 					depth: 0,
 					property: { ...property, label: property.segments.at(-1)!.label },

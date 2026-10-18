@@ -174,7 +174,8 @@ from that context's authorised properties. Groups and their properties appear al
 object views. Empty groups are omitted. Search results remain a single list.
 
 Direct properties outside these groups appear under “others”, before existing nested column paths that have no row
-in a component group. Group checkboxes reflect complete or partial usage; clicking a heading or checking its checkbox
+in a component group. The “others” heading appears only when another row precedes it.
+Group checkboxes reflect complete or partial usage; clicking a heading or checking its checkbox
 adds only missing properties through the existing batch selection. Unchecking a group checkbox removes its selected
 properties through the same batch selection. Functional headings have no navigation or locate button.
 The framework metadata adapter supplies the groups from `@Group`, including inherited declarations and translated
