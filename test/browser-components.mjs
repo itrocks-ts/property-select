@@ -36,7 +36,9 @@ try {
 			kind, component, order: 0, path: name })
 		const metadata = {
 			async context(_root, path) {
-				return { label: path || 'Root', path, type: path || 'Root', properties: path
+				return { label: path || 'Root', path, type: path || 'Root',
+					groups: path ? [] : [{ label: 'Fields', name: 'fields', properties: ['component', 'other', 'zulu'] }],
+					properties: path
 					? [property('zulu'), property('alpha'), property('relation', 'relation')]
 						.map(property => ({ ...property, path: `${path}.${property.name}` }))
 					: [property('zulu'), property('component', 'relation', true), property('other', 'relation')] }
@@ -124,13 +126,15 @@ try {
 			group().querySelector('.ps-open').click()
 			await wait(() => view.selector.path === 'component')
 			return { order, mixed, noTarget, added, highlighted, path: view.selector.path,
-				fullyNotHighlighted, groupUnchanged, initiallyNotHighlighted, noEmptyOthers, removedNotDuplicated, uniqueHighlights,
+				fullyNotHighlighted, groupUnchanged, initiallyNotHighlighted, noEmptyOthers,
+				removedNotDuplicated, uniqueHighlights,
 				othersAdded, othersChecked, othersMixed, othersNoNavigation, othersRetained, othersUnchanged,
 				groupSelected: calls.some(([path]) => path === 'component') }
 		}
 		finally { view.dispose() }
 	})
 	assert.deepEqual(result.order, [
+		[':group:fields', true, false],
 		['component', false, false], ['other', false, false], ['zulu', false, false],
 		[':others', true, false], ['component.relation.alpha', false, false], ['other.zulu', false, false],
 		['component', true, false], ['component.alpha', false, true],
@@ -156,6 +160,68 @@ try {
 	assert.equal(result.highlighted, true)
 	assert.equal(result.groupSelected, false)
 	assert.equal(result.path, 'component')
+	const functional = await page.evaluate(async () => {
+		const { PropertySelectView } = await import('/front/property-select.js')
+		const property = (path, kind = 'terminal') => ({
+			kind, label: path.split('.').at(-1), name: path.split('.').at(-1), order: 0, path
+		})
+		const contexts = {
+			'': { label: 'Root', path: '', type: 'Root', groups: [
+				{ label: 'Overview', name: 'overview', properties: ['title', 'year', 'hidden'] },
+				{ label: 'Empty', name: 'empty', properties: ['hidden'] }
+			], properties: [property('year'), property('title'), property('ungrouped'), property('relation', 'relation')] },
+			relation: { label: 'Relation', path: 'relation', type: 'Related', groups: [
+				{ label: 'Details', name: 'details', properties: ['relation.name'] }
+			], properties: [property('relation.name'), property('relation.extra')] }
+		}
+		const used = new Set(['year', 'relation.name'])
+		const calls = []
+		let view
+		view = new PropertySelectView(document.querySelector('#host'), {
+			metadata: { async context(_root, path) { return contexts[path] },
+				async resolve() { throw new Error('Use cached metadata') } },
+			root: 'root', usedPaths: [...used], consumer: {
+				async select(intent) {
+					calls.push([intent.path, intent.action])
+					used.add(intent.path)
+					view.selector.setConfiguration({ usedPaths: [...used] })
+					return { ...intent, status: 'added' }
+				}
+			}
+		})
+		try {
+			await view.mount()
+			const rows = () => [...document.querySelectorAll('.ps-property')].map(row => row.dataset.path)
+			const order = rows()
+			const group = document.querySelector('.ps-group[data-path=":group:overview"]')
+			const mixed = group.querySelector('input').indeterminate
+			const noNavigation = !group.querySelector('.ps-open, .ps-locate')
+			group.querySelector('.ps-main').click()
+			for (let attempt = 0; attempt < 100 && !used.has('title'); attempt ++)
+				await new Promise(resolve => setTimeout(resolve, 10))
+			const selected = [...calls]
+			document.querySelector('.ps-group[data-path=":others"] .ps-main').click()
+			for (let attempt = 0; attempt < 100 && !used.has('ungrouped'); attempt ++)
+				await new Promise(resolve => setTimeout(resolve, 10))
+			const othersSelected = calls.slice(selected.length)
+			await view.selector.navigate('relation')
+			const nested = rows()
+			await view.selector.setQuery('name')
+			for (let attempt = 0; attempt < 100 && view.selector.search.status === 'loading'; attempt ++)
+				await new Promise(resolve => setTimeout(resolve, 10))
+			return { mixed, noNavigation, order, selected, othersSelected, nested, search: rows() }
+		}
+		finally { view.dispose() }
+	})
+	assert.deepEqual(functional.order,
+		[':group:overview', 'title', 'year', ':others', 'relation', 'ungrouped', 'relation.name'])
+	assert.equal(functional.mixed, true)
+	assert.equal(functional.noNavigation, true)
+	assert.deepEqual(functional.selected, [['title', 'add']])
+	assert.deepEqual(functional.othersSelected, [['relation', 'add'], ['ungrouped', 'add']])
+	assert.deepEqual(functional.nested, [':group:details', 'relation.name', ':others', 'relation.extra'])
+	assert.deepEqual(functional.search, ['relation.name'])
+	console.log('Functional groups: authorised rows, partial checks, others order, nested contexts and search passed')
 	console.log('Component groups: unique paths, partial selection, addition-only headings and navigation passed')
 }
 finally {

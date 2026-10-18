@@ -23,6 +23,7 @@ export interface MetadataProvider
 
 export interface ObjectContext
 {
+	groups?: readonly { label: string; name: string; properties: readonly string[] }[]
 	label: string
 	path: string
 	properties: readonly PropertyDescription[]

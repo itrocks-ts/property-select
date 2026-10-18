@@ -146,8 +146,8 @@ clearing local recents. `translate(text)` defaults to identity or calls the supp
 `usedProperties` exposes a detached list of `UsedProperty` descriptions for configured nested columns, with translated
 full labels. Each description includes `segments`, ordered from the first relation through the final property, with
 its translated label and full path.
-The browser appends these highlighted columns after direct properties and before component groups at the root,
-alphabetically by those labels, under an “others” heading shown only when there are rows.
+The browser appends these highlighted columns after ungrouped direct properties in the root “others” group,
+alphabetically by those labels. The heading appears only when it contains direct properties or column paths.
 Paths already displayed as properties in a component group are excluded by exact full path, so each column has one
 highlighted row. Deeper paths remain in “others” unless a component group displays that exact property.
 Its checkbox and name add missing columns in that section, including temporarily retained rows;
@@ -165,10 +165,23 @@ The view displays the fused destinations, saves breadcrumb/property scroll and o
 Persistence errors show the adapter's recovery message as text, with a generic fallback for unknown or empty errors.
 They remain separate from operation errors, which survive scrolling, state saves and storage Retry.
 
+## Functional groups
+
+`ObjectContext.groups` optionally supplies functional groups as `{ label, name, properties }` values.
+`name` is the stable group identifier, `label` its display text and `properties` an array of full root-relative paths
+from that context's authorised properties. Groups and their properties appear alphabetically by label in ordinary
+object views. Empty groups are omitted. Search results remain a single list.
+
+Direct properties outside these groups appear under “others”, before existing nested column paths that have no row
+in a component group. Group checkboxes reflect complete or partial usage; clicking a heading or its checkbox adds
+only missing properties through the existing batch selection. Functional headings have no navigation or locate button.
+The framework metadata adapter supplies the groups from `@Group`, including inherited declarations and translated
+labels, after filtering authorised properties.
+
 ## Component groups
 
-A relation marked `component: true` in `PropertyDescription` also appears as a group after the ordinary alphabetical
-properties and configured column paths. Its ordinary relation row stays selectable in the main list.
+A relation marked `component: true` in `PropertyDescription` also appears as a group after the functional groups
+and “others”. Its ordinary relation row stays selectable in the main list.
 The group displays one level of authorised properties from the related type, alphabetically, using their full paths
 and the usual checkboxes, navigation, highlighting, locate controls and transport gestures.
 Groups appear in ordinary object views, not search results. Nested components expand only after navigating into

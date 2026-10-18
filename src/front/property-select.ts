@@ -318,23 +318,27 @@ export class PropertySelectView
 			this.breadcrumb!.append(button)
 		}
 		this.positionScroll(this.breadcrumb!, state.scroll.breadcrumb?.left ?? left, 0)
-		let results: readonly PropertyRow[] = search.status === 'idle'
-			? context.properties.map(property => ({ depth: 0, property, segments: [] })) : search.results
-		if (search.status === 'idle')
-			results = [...results].sort((a, b) =>
-				(a.property.label || a.property.name).localeCompare(
-					b.property.label || b.property.name,
-					undefined, { sensitivity: 'base' }) || a.property.path.localeCompare(b.property.path))
-		if (search.status === 'idle' && !context.path) {
-			const related = [...this.related.values()]
-			related.sort((a, b) => a.label.localeCompare(b.label,
-				undefined, { sensitivity: 'base' }) || a.path.localeCompare(b.path))
-			if (related.length) {
+		let results: readonly PropertyRow[] = search.results
+		if (search.status === 'idle') {
+			results = []
+			const groups = this.propertyGroups().sort((a, b) =>
+				a.property.label.localeCompare(b.property.label, undefined, { sensitivity: 'base' }))
+			const grouped = new Set(groups.flatMap(group => group.properties.map(property => property.path)))
+			const ordinary = context.properties.filter(property => !grouped.has(property.path))
+			const alphabetical = <T extends PropertyDescription>(properties: readonly T[]) => [...properties].sort((a, b) =>
+				a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) || a.path.localeCompare(b.path))
+			for (const group of groups) {
+				results = [...results, { depth: 0, group: true, property: group.property, segments: [] },
+					...alphabetical(group.properties).map(property => ({ depth: 0, property, segments: [] }))]
+			}
+			const related = context.path ? [] : alphabetical([...this.related.values()])
+			if (ordinary.length || related.length) {
 				results = [...results, {
 					depth: 0, group: true, segments: [],
 					property: { kind: 'terminal', label: this.selector.translate('Others').toLocaleLowerCase(), name: 'others',
 						order: 0, path: othersGroup }
-				}, ...related.map(property => ({
+				}, ...alphabetical(ordinary).map(property => ({ depth: 0, property, segments: [] })),
+				...related.map(property => ({
 					depth: 0,
 					property: { ...property, label: property.segments.at(-1)!.label },
 					segments: property.segments.slice(0, -1)
@@ -405,8 +409,24 @@ export class PropertySelectView
 
 	private groupProperties(path: string): readonly PropertyDescription[]
 	{
-		return path === othersGroup ? [...this.related.values()]
-			: this.selector.componentGroups.find(group => group.property.path === path)?.properties ?? []
+		const groups = this.propertyGroups()
+		if (path === othersGroup) {
+			const grouped = new Set(groups.flatMap(group => group.properties.map(property => property.path)))
+			return [...(this.selector.context?.properties ?? []).filter(property => !grouped.has(property.path)),
+				...(!this.selector.path ? this.related.values() : [])]
+		}
+		return groups.find(group => group.property.path === path)?.properties
+			?? this.selector.componentGroups.find(group => group.property.path === path)?.properties ?? []
+	}
+
+	private propertyGroups()
+	{
+		const context = this.selector.context
+		return (context?.groups ?? []).map(group => ({
+			property: { kind: 'terminal' as const, label: group.label || group.name, name: group.name,
+				order: 0, path: `:group:${group.name}` },
+			properties: context!.properties.filter(property => group.properties.includes(property.path))
+		})).filter(group => group.properties.length)
 	}
 
 	private rowKey(result: PropertyRow): string
