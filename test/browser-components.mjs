@@ -47,9 +47,14 @@ try {
 		}
 		const used = new Set(['component', 'component.alpha', 'component.relation.alpha', 'other.zulu'])
 		const calls = []
+		const batches = []
 		const host = document.querySelector('#host')
 		let view
 		view = new PropertySelectView(host, { metadata, root: 'root', usedPaths: [...used], consumer: {
+			async selectMany(intents) {
+				batches.push(intents.map(intent => [intent.path, intent.action]))
+				return Promise.all(intents.map(intent => this.select(intent)))
+			},
 			async select(intent) {
 				calls.push([intent.path, intent.action])
 				const removed = used.has(intent.path) && intent.action !== 'add'
@@ -61,7 +66,10 @@ try {
 		} })
 		const wait = async predicate => {
 			for (let attempt = 0; attempt < 100; attempt ++) {
-				if (predicate()) return
+				if (predicate()) {
+					await new Promise(resolve => setTimeout(resolve, 0))
+					return
+				}
 				await new Promise(resolve => setTimeout(resolve, 10))
 			}
 			throw new Error('Timed out')
@@ -79,8 +87,11 @@ try {
 			const headingsNotHighlighted = () => !host.querySelector('.ps-group.ps-used')
 			const initiallyNotHighlighted = headingsNotHighlighted()
 			others().querySelector('input').click()
+			await wait(() => !used.has('other.zulu') && !used.has('component.relation.alpha'))
+			const othersRemoved = batches.at(-1)
+			others().querySelector('.ps-main').click()
 			await wait(() => others().querySelector('input').checked)
-			const othersUnchanged = calls.length === 0
+			calls.length = 0
 			host.querySelector('.ps-property[data-path="other.zulu"] .ps-main').click()
 			await wait(() => !used.has('other.zulu'))
 			const othersMixed = others().querySelector('input').indeterminate
@@ -102,9 +113,13 @@ try {
 			const added = [...calls]
 			group().querySelector('.ps-main').click()
 			await wait(() => group().querySelector('input').checked)
-			group().querySelector('input').click()
-			await wait(() => group().querySelector('input').checked)
 			const groupUnchanged = calls.length === added.length
+			group().querySelector('input').click()
+			await wait(() => !used.has('component.alpha') && !used.has('component.relation')
+				&& !used.has('component.zulu'))
+			const removed = batches.at(-1)
+			group().querySelector('.ps-main').click()
+			await wait(() => group().querySelector('input').checked)
 			const fullyNotHighlighted = headingsNotHighlighted()
 			host.querySelector('.ps-component[data-path="component.alpha"] .ps-main').click()
 			await wait(() => !used.has('component.alpha'))
@@ -128,7 +143,7 @@ try {
 			return { order, mixed, noTarget, added, highlighted, path: view.selector.path,
 				fullyNotHighlighted, groupUnchanged, initiallyNotHighlighted, noEmptyOthers,
 				removedNotDuplicated, uniqueHighlights,
-				othersAdded, othersChecked, othersMixed, othersNoNavigation, othersRetained, othersUnchanged,
+				othersAdded, othersChecked, othersMixed, othersNoNavigation, othersRetained, othersRemoved, removed,
 				groupSelected: calls.some(([path]) => path === 'component') }
 		}
 		finally { view.dispose() }
@@ -143,7 +158,12 @@ try {
 	assert.deepEqual(result.added, [['component.relation', 'add'], ['component.zulu', 'add']])
 	assert.deepEqual(result.othersAdded, [['other.zulu', undefined], ['other.zulu', 'add']])
 	assert.equal(result.othersChecked, true)
-	assert.equal(result.othersUnchanged, true)
+	assert.deepEqual(result.othersRemoved, [
+		['component.relation.alpha', undefined], ['other.zulu', undefined]
+	])
+	assert.deepEqual(result.removed, [
+		['component.alpha', undefined], ['component.relation', undefined], ['component.zulu', undefined]
+	])
 	assert.equal(result.initiallyNotHighlighted, true)
 	assert.equal(result.fullyNotHighlighted, true)
 	assert.equal(result.groupUnchanged, true)
@@ -183,9 +203,11 @@ try {
 			root: 'root', usedPaths: [...used], consumer: {
 				async select(intent) {
 					calls.push([intent.path, intent.action])
-					used.add(intent.path)
+					const removed = used.has(intent.path) && intent.action !== 'add'
+					if (removed) used.delete(intent.path)
+					else used.add(intent.path)
 					view.selector.setConfiguration({ usedPaths: [...used] })
-					return { ...intent, status: 'added' }
+					return { ...intent, status: removed ? 'removed' : 'added' }
 				}
 			}
 		})
@@ -200,16 +222,20 @@ try {
 			for (let attempt = 0; attempt < 100 && !used.has('title'); attempt ++)
 				await new Promise(resolve => setTimeout(resolve, 10))
 			const selected = [...calls]
+			group.querySelector('input').click()
+			for (let attempt = 0; attempt < 100 && used.has('year'); attempt ++)
+				await new Promise(resolve => setTimeout(resolve, 10))
+			const removed = calls.slice(selected.length)
 			document.querySelector('.ps-group[data-path=":others"] .ps-main').click()
 			for (let attempt = 0; attempt < 100 && !used.has('ungrouped'); attempt ++)
 				await new Promise(resolve => setTimeout(resolve, 10))
-			const othersSelected = calls.slice(selected.length)
+			const othersSelected = calls.slice(selected.length + removed.length)
 			await view.selector.navigate('relation')
 			const nested = rows()
 			await view.selector.setQuery('name')
 			for (let attempt = 0; attempt < 100 && view.selector.search.status === 'loading'; attempt ++)
 				await new Promise(resolve => setTimeout(resolve, 10))
-			return { mixed, noNavigation, order, selected, othersSelected, nested, search: rows() }
+			return { mixed, noNavigation, order, selected, removed, othersSelected, nested, search: rows() }
 		}
 		finally { view.dispose() }
 	})
@@ -218,6 +244,7 @@ try {
 	assert.equal(functional.mixed, true)
 	assert.equal(functional.noNavigation, true)
 	assert.deepEqual(functional.selected, [['title', 'add']])
+	assert.deepEqual(functional.removed, [['title', undefined], ['year', undefined]])
 	assert.deepEqual(functional.othersSelected, [['relation', 'add'], ['ungrouped', 'add']])
 	assert.deepEqual(functional.nested, [':group:details', 'relation.name', ':others', 'relation.extra'])
 	assert.deepEqual(functional.search, ['relation.name'])

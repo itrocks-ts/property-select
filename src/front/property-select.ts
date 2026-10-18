@@ -93,7 +93,8 @@ export class PropertySelectView
 		const path = button.dataset.path!
 		const action = button.dataset.action
 		const operation = action === 'group'
-			? this.selector.selectMany(this.groupProperties(path).map(property => property.path), true)
+			? this.selector.selectMany(this.groupProperties(path).map(property => property.path),
+				button instanceof HTMLInputElement ? button.checked : true)
 			: action === 'shortcut' ? this.selector.shortcut(path)
 			: action === 'navigate' ? this.selector.navigate(path)
 			: action === 'add' ? this.selector.select(path, 'add')

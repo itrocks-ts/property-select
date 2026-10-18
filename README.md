@@ -150,7 +150,8 @@ The browser appends these highlighted columns after ungrouped direct properties 
 alphabetically by those labels. The heading appears only when it contains direct properties or column paths.
 Paths already displayed as properties in a component group are excluded by exact full path, so each column has one
 highlighted row. Deeper paths remain in “others” unless a component group displays that exact property.
-Its checkbox and name add missing columns in that section, including temporarily retained rows;
+Its checkbox adds missing columns when checked and removes selected columns when unchecked, including temporarily
+retained rows. Its name adds missing columns;
 the checkbox is indeterminate when only some rows are selected.
 Intermediate path segments include their following chevron and space in one navigation target;
 they open the chosen object without selecting a property; the final name and checkbox keep
@@ -173,8 +174,9 @@ from that context's authorised properties. Groups and their properties appear al
 object views. Empty groups are omitted. Search results remain a single list.
 
 Direct properties outside these groups appear under “others”, before existing nested column paths that have no row
-in a component group. Group checkboxes reflect complete or partial usage; clicking a heading or its checkbox adds
-only missing properties through the existing batch selection. Functional headings have no navigation or locate button.
+in a component group. Group checkboxes reflect complete or partial usage; clicking a heading or checking its checkbox
+adds only missing properties through the existing batch selection. Unchecking a group checkbox removes its selected
+properties through the same batch selection. Functional headings have no navigation or locate button.
 The framework metadata adapter supplies the groups from `@Group`, including inherited declarations and translated
 labels, after filtering authorised properties.
 
@@ -195,8 +197,9 @@ one `Outcome` per intention; consumers with only `select` keep sequential select
 selection event and acknowledgement. `usedPaths` reflects pending single and group checks synchronously, before
 metadata resolution or consumer calls. Host configuration remains authoritative once the operation settles; disposal
 aborts the entire batch. The group checkbox is checked when all
-children are present and indeterminate when only some are present. Clicking its checkbox or name only adds missing
-children; it never removes columns. Its chevron opens the relation. Group headings are never highlighted as used,
+children are present and indeterminate when only some are present. Checking its checkbox or clicking its name adds
+missing children; unchecking its checkbox removes selected children in one batch. Its chevron opens the relation.
+Group headings are never highlighted as used,
 including when their relation itself is selected in the ordinary list.
 The group has no locate control and cannot transport or select the relation itself.
 The framework metadata adapter supplies `component` from `@Component`.
