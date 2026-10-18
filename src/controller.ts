@@ -235,7 +235,6 @@ export class PropertySelect
 		if (state) {
 			this.queryValue = state.query
 			this.recentValue = [...state.recent]
-			this.scrollValue = { ...state.scroll }
 		}
 		const mounted = state ? await this.navigation.restore(state.branch, state.current) : await this.navigate('')
 		if (this.disposed) return false
@@ -363,7 +362,6 @@ export class PropertySelect
 		Object.defineProperty(this.scrollValue, key, {
 			configurable: true, enumerable: true, value: { left: position.left, top: position.top }
 		})
-		this.saveState()
 		this.emit({ type: 'change' })
 	}
 
@@ -500,7 +498,7 @@ export class PropertySelect
 	private saveState(): void
 	{
 		if (!this.mounted || this.disposed || !this.persistence) return
-		this.persistence.queue(this.snapshot())
+		this.persistence.queue({ ...this.snapshot(), scroll: {} })
 		queueMicrotask(() => { void this.flushState().catch(() => {}) })
 	}
 

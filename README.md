@@ -133,7 +133,8 @@ A context failure preserves the preceding object, branch and current depth. Late
 divergence replaces the suffix. `setQuery(text)` and `setScroll(viewKey, { left, top })` update local state.
 `stateMode` defaults to `instance`, retaining state for the mounted instance. Use `stateMode: 'session'` with a
 `stateKey` supplied by the host and a `stateStore` implementing the exported `StateStore` port to restore after reload.
-`mount()` reads and validates persisted branch/current/query/recents/scroll. Invalid relations truncate the remembered
+`mount()` reads and validates persisted branch/current/query/recents. Scroll positions remain local to the instance;
+they are neither saved to the store nor restored from it. Invalid relations truncate the remembered
 branch; unknown versions reset. `refresh()` invalidates cached metadata, revalidates the branch and rebuilds
 suggestions.
 `flushState()` waits for durable writes and retries a failed pending snapshot. `persistenceError` exposes recoverable
@@ -162,7 +163,8 @@ to the current view and disappear on refresh, search, relation navigation or dis
 then advice. Full paths deduplicate entries; translated metadata labels distinguish equal names by ancestry.
 `suggestionLimit` defaults to six (1–100).
 `shortcut(path)` replaces the complete branch and clears the query. Configuration changes preserve session recents.
-The view displays the fused destinations, saves breadcrumb/property scroll and offers Retry after persistence failures.
+The view displays the fused destinations, remembers breadcrumb/property scroll within the instance and offers Retry
+after persistence failures.
 Persistence errors show the adapter's recovery message as text, with a generic fallback for unknown or empty errors.
 They remain separate from operation errors, which survive scrolling, state saves and storage Retry.
 

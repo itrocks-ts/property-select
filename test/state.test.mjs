@@ -63,7 +63,7 @@ test('T04/T14/T15: maximal used branches, recent ancestors, exact shortcuts and 
 	}
 })
 
-test('T16/T17: restore deep remembered branch, current/query/scroll and discard obsolete metadata', async () => {
+test('T16/T17: restore deep remembered branch and query and discard obsolete metadata', async () => {
 	const store = memoryStore()
 	const settings = { stateMode: 'session', stateKey: '/invoices/list', stateStore: store }
 	const first = new PropertySelect(options({ ...settings, consumer: recordingConsumer() }))
@@ -79,7 +79,7 @@ test('T16/T17: restore deep remembered branch, current/query/scroll and discard 
 	first.dispose()
 	const second = new PropertySelect(options(settings))
 	await second.mount()
-	assert.deepEqual(second.snapshot(), saved)
+	assert.deepEqual(second.snapshot(), { ...saved, scroll: {} })
 	assert.equal(second.path, 'customer.address')
 	assert.deepEqual(second.branchContexts.map(context => [context.path, context.label]), [
 		['', 'Invoice'], ['customer', 'Customer'], ['customer.address', 'Address'],
@@ -199,4 +199,38 @@ test('mount, unchanged configuration, reorder and removal reuse metadata without
 	await selector.select('number')
 	assert.equal(metadata.calls.length, before)
 	selector.dispose()
+})
+
+
+test('scroll stays local without reads or writes and is excluded from later session saves', async () => {
+	const store = memoryStore()
+	let reads = 0, writes = 0
+	const read = store.read, write = store.write
+	store.read = async (...args) => { reads ++; return read(...args) }
+	store.write = async (...args) => { writes ++; return write(...args) }
+	const settings = { stateMode: 'session', stateKey: 'key', stateStore: store }
+	store.records.set('key', { revision: 1, state: {
+		branch: [], current: 0, query: '', recent: [], scroll: { breadcrumb: { left: 25, top: 0 } }, version: 1
+	} })
+	const selector = new PropertySelect(options(settings))
+	await selector.mount()
+	assert.deepEqual(selector.snapshot().scroll, {})
+	for (let top = 1; top <= 10; top ++) {
+		selector.setScroll('properties', { left: 0, top })
+		await tick()
+	}
+	await selector.flushState()
+	assert.equal(reads, 1)
+	assert.equal(writes, 0)
+	assert.deepEqual(selector.snapshot().scroll.properties, { left: 0, top: 10 })
+	selector.setQuery('name')
+	await selector.flushState()
+	assert.equal(writes, 1)
+	assert.deepEqual(store.records.get('key').state.scroll, {})
+	selector.dispose()
+	const reopened = new PropertySelect(options(settings))
+	await reopened.mount()
+	assert.equal(reopened.snapshot().query, 'name')
+	assert.deepEqual(reopened.snapshot().scroll, {})
+	reopened.dispose()
 })

@@ -178,15 +178,14 @@ try {
 			await delay(300)
 			const scroll = await page.locator('.ps-properties').evaluate(node => node.scrollTop)
 			assert.ok(scroll > 0, 'Real wheel scroll moves properties')
-			await waitState(context, value => value?.scroll['properties::name']?.top === scroll)
+			assert.deepEqual((await state(context)).state.scroll, {})
 			await page.locator('.right-pane-toggle').click()
 			await page.locator('.right-pane-toggle').click()
 			check('fold/reopen retains real scroll',
 				await page.locator('.ps-properties').evaluate(node => node.scrollTop), scroll)
 			await page.reload(); await open(page)
-			await page.waitForFunction(top => document.querySelector('.ps-properties').scrollTop === top, scroll)
-			check('reload restores real wheel scroll',
-				await page.locator('.ps-properties').evaluate(node => node.scrollTop), scroll)
+			check('reload starts at the top of the property list',
+				await page.locator('.ps-properties').evaluate(node => node.scrollTop), 0)
 			await context.request.post(app + '/property-select-test/session/json', { data: { operation: 'invalidate' } })
 			// Restore a saved deep branch after metadata permissions changed.
 			const prior = await state(context)

@@ -361,9 +361,10 @@ métadonnées nécessaires manquent, le signaler dans le plan et prévoir un tes
 arguments de requête**, obtenue selon le routeur existant. Ne pas supprimer une partie d'URL qui identifie réellement
 une route. L'identification du tableau reste hors du composant générique.
 
-**STA-02.** Conserver pendant la session : branche mémorisée, niveau courant, critère, récents et défilements utiles.
-L'ouverture/fermeture et le rechargement de page ne perdent pas cet état. Une simple variable en mémoire ne suffit donc
-pas à couvrir le rechargement ; réutiliser le stockage et la définition de session de l'application.
+**STA-02.** Persist the remembered branch, current depth, query and recents for the session. Keep scroll positions
+only in the current instance; scrolling must not read or write server state.
+The persisted fields survive reopening and page reload through the application session store. Scroll positions reset
+after reload.
 
 **STA-03.** Tout cet état est oublié à la fin de session. Ne pas transformer les récents en préférences permanentes ni
 partager un état entre utilisateurs. Ne jamais sérialiser un drag actif, une colonne provisoire, des données de lignes
@@ -547,8 +548,9 @@ Distinguer responsive, émulation tactile et appareil physique ; traiter une ind
 - **T15**. **Scénario minimal :** Un abandon, déplacement ou clic sur doublon n'alimente pas les récents ; un ajout
   confirmé le fait. **Références :** REC-07, TAB-02/03
 
-- **T16**. **Scénario minimal :** Masquer, rouvrir et recharger restaure contexte, critère, récents et scroll ; fin de
-  session les efface. **Références :** UI-03, STA-01 à 03
+- **T16**. **Scénario minimal :** Hiding, reopening and reloading restores context, query and recents; session end
+  clears them. Scroll positions survive hiding within the instance, but reset after reload.
+  **Références :** UI-03, STA-01 à 03
 
 - **T17**. **Scénario minimal :** Charger une configuration recalcule ses suggestions ; chemins devenus invalides sont
   écartés proprement. **Références :** STA-04/05

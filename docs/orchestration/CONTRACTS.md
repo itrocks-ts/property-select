@@ -133,6 +133,8 @@ interface StateStore {
 
 `branch` holds relation names from root to the remembered deepest object. `current` is the count of open relation
 segments, from zero to branch length. Scroll keys identify selector views/contexts, never tables or business rows.
+Scroll positions remain in memory for the current instance. Scrolling does not read or write the state store;
+session snapshots contain an empty `scroll` object and stored scroll positions are ignored on mount.
 Recent entries are destination paths. Version, lengths, numeric bounds and all paths are revalidated before restore.
 Unknown state versions reset cleanly; invalid branches truncate at the longest valid relation prefix and clamp current.
 Relaunch the persisted query from that valid context. Do not persist results, transports, preview columns or requests.
