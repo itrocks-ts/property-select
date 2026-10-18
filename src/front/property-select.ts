@@ -5,7 +5,7 @@ import type { SearchResult }          from '../property-select.js'
 import type { UsedProperty }          from '../property-select.js'
 import { PointerTransport }           from './pointer-transport.js'
 
-type PropertyRow = SearchResult & { group?: boolean; component?: string }
+type PropertyRow = SearchResult & { group?: boolean; component?: boolean }
 
 export type PropertySelectViewOptions = { template?: string; templateUrl?: string | URL }
 
@@ -93,8 +93,7 @@ export class PropertySelectView
 		const path = button.dataset.path!
 		const action = button.dataset.action
 		const operation = action === 'group'
-			? this.selector.selectMany(this.groupProperties(path).map(property => property.path),
-				button instanceof HTMLInputElement ? button.checked : !this.groupChecked(path))
+			? this.selector.selectMany(this.groupProperties(path).map(property => property.path), true)
 			: action === 'shortcut' ? this.selector.shortcut(path)
 			: action === 'navigate' ? this.selector.navigate(path)
 			: action === 'add' ? this.selector.select(path, 'add')
@@ -287,9 +286,13 @@ export class PropertySelectView
 		const retainFocus = !!searchScope && (searchScope === this.searchScope)
 		this.searchScope = searchScope
 		const usedPaths = this.selector.usedPaths
+		const componentPaths = new Set(this.selector.componentGroups.flatMap(group =>
+			group.properties.map(property => property.path)))
 		if (!context.path && !state.query && this.selector.status === 'ready')
 			for (const property of this.selector.usedProperties)
 				this.related.set(property.path, property)
+		for (const path of componentPaths)
+			this.related.delete(path)
 		const fingerprint = JSON.stringify([
 			context, state.branch, state.current, state.query, search.results, search.status,
 			this.selector.suggestions, usedPaths, this.selector.usedProperties, [...this.related.values()],
@@ -329,7 +332,7 @@ export class PropertySelectView
 			if (related.length) {
 				results = [...results, {
 					depth: 0, group: true, segments: [],
-					property: { kind: 'terminal', label: this.selector.translate('Others'), name: 'others',
+					property: { kind: 'terminal', label: this.selector.translate('Others').toLocaleLowerCase(), name: 'others',
 						order: 0, path: othersGroup }
 				}, ...related.map(property => ({
 					depth: 0,
@@ -345,7 +348,7 @@ export class PropertySelectView
 				results = [...results, { depth: 0, group: true, property: group.property, segments: [] },
 					...[...group.properties].sort((a, b) =>
 						a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))
-						.map(property => ({ component: group.property.path, depth: 0, property, segments: [] }))]
+						.map(property => ({ component: true, depth: 0, property, segments: [] }))]
 			}
 		}
 		const focusedRow = active?.closest<HTMLLIElement>('.ps-property')
@@ -400,12 +403,6 @@ export class PropertySelectView
 		}
 	}
 
-	private groupChecked(path: string): boolean
-	{
-		const properties = this.groupProperties(path)
-		return !!properties.length && properties.every(property => this.selector.usedPaths.includes(property.path))
-	}
-
 	private groupProperties(path: string): readonly PropertyDescription[]
 	{
 		return path === othersGroup ? [...this.related.values()]
@@ -414,8 +411,7 @@ export class PropertySelectView
 
 	private rowKey(result: PropertyRow): string
 	{
-		return result.group ? `group:${result.property.path}`
-			: result.component ? `component:${result.property.path}` : result.property.path
+		return result.group ? `group:${result.property.path}` : result.property.path
 	}
 
 	private updateChecks(): void
@@ -424,12 +420,14 @@ export class PropertySelectView
 		for (const row of this.rows.values()) {
 			const checkbox = row.querySelector<HTMLInputElement>('.ps-check')!
 			const group = row.dataset.group
-			const checked = group ? this.groupChecked(group) : used.has(row.dataset.path!)
+			const properties = group ? this.groupProperties(group) : []
+			const checked = group ? !!properties.length && properties.every(property => used.has(property.path))
+				: used.has(row.dataset.path!)
 			checkbox.checked = checked
 			checkbox.indeterminate = !!group && !checked
-				&& this.groupProperties(group).some(property => used.has(property.path))
-			if (group) checkbox.disabled = !this.groupProperties(group).length
-			row.classList.toggle('ps-used', checked)
+				&& properties.some(property => used.has(property.path))
+			if (group) checkbox.disabled = !properties.length
+			row.classList.toggle('ps-used', !group && checked)
 			const locate = row.querySelector<HTMLButtonElement>('.ps-locate')
 			if (locate) locate.disabled = !checked
 		}

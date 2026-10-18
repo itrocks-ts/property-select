@@ -43,7 +43,7 @@ try {
 			},
 			async resolve() { throw new Error('Use context metadata') }
 		}
-		const used = new Set(['component.alpha', 'other.zulu'])
+		const used = new Set(['component', 'component.alpha', 'component.relation.alpha', 'other.zulu'])
 		const calls = []
 		const host = document.querySelector('#host')
 		let view
@@ -73,64 +73,90 @@ try {
 			const noTarget = !group().querySelector('.ps-locate')
 			const others = () => host.querySelector('.ps-group[data-path=":others"]')
 			const othersNoNavigation = !others().querySelector('.ps-open, .ps-locate')
+			const othersChecked = others().querySelector('input').checked
+			const headingsNotHighlighted = () => !host.querySelector('.ps-group.ps-used')
+			const initiallyNotHighlighted = headingsNotHighlighted()
 			others().querySelector('input').click()
-			await wait(() => !used.size && !view.selector.usedPaths.length)
-			const othersRetained = !!others() && !others().querySelector('input').checked
-				&& !others().querySelector('input').indeterminate
-			others().querySelector('input').click()
-			await wait(() => used.has('component.alpha') && used.has('other.zulu'))
-			const othersAdded = [...used].sort()
+			await wait(() => others().querySelector('input').checked)
+			const othersUnchanged = calls.length === 0
 			host.querySelector('.ps-property[data-path="other.zulu"] .ps-main').click()
 			await wait(() => !used.has('other.zulu'))
 			const othersMixed = others().querySelector('input').indeterminate
 			others().querySelector('.ps-main').click()
 			await wait(() => used.has('other.zulu') && others().querySelector('input').checked)
-			const othersRestored = [...used].sort()
+			const othersAdded = [...calls]
+			host.querySelector('.ps-property[data-path="other.zulu"] .ps-main').click()
+			await wait(() => !used.has('other.zulu'))
+			host.querySelector('.ps-property[data-path="component.relation.alpha"] .ps-main').click()
+			await wait(() => !used.has('component.relation.alpha'))
+			const othersRetained = !!others() && !others().querySelector('input').checked
+				&& !others().querySelector('input').indeterminate
+			others().querySelector('input').click()
+			await wait(() => used.has('component.relation.alpha') && used.has('other.zulu'))
 			calls.length = 0
 			group().querySelector('input').click()
 			await wait(() => used.has('component.alpha') && used.has('component.zulu') && used.has('component.relation'))
 			await wait(() => group().querySelector('input').checked)
 			const added = [...calls]
 			group().querySelector('.ps-main').click()
-			await wait(() => !used.has('component.alpha') && !used.has('component.zulu') && !used.has('component.relation'))
-			const removed = calls.slice(added.length)
+			await wait(() => group().querySelector('input').checked)
+			group().querySelector('input').click()
+			await wait(() => group().querySelector('input').checked)
+			const groupUnchanged = calls.length === added.length
+			const fullyNotHighlighted = headingsNotHighlighted()
+			host.querySelector('.ps-component[data-path="component.alpha"] .ps-main').click()
+			await wait(() => !used.has('component.alpha'))
+			const removedNotDuplicated = host.querySelectorAll('.ps-property[data-path="component.alpha"]').length === 1
+				&& !host.querySelector('.ps-property[data-path="component.alpha"]').classList.contains('ps-used')
 			host.querySelector('.ps-component[data-path="component.alpha"] .ps-main').click()
 			await wait(() => used.has('component.alpha'))
-			const highlighted = [...host.querySelectorAll('.ps-property[data-path="component.alpha"]')]
-				.every(row => row.classList.contains('ps-used') && row.querySelector('input').checked)
+			const highlighted = host.querySelectorAll('.ps-property[data-path="component.alpha"]').length === 1
+				&& host.querySelector('.ps-property[data-path="component.alpha"]').classList.contains('ps-used')
+			const uniqueHighlights = [...host.querySelectorAll('.ps-used')].map(row => row.dataset.path)
 			host.querySelector('.ps-component[data-path="component.relation"] .ps-open').click()
 			await wait(() => view.selector.path === 'component.relation')
 			await view.selector.navigate('')
+			used.clear()
+			used.add('component.alpha')
+			view.selector.setConfiguration({ usedPaths: [...used] })
+			await view.selector.refresh()
+			const noEmptyOthers = !others()
 			group().querySelector('.ps-open').click()
 			await wait(() => view.selector.path === 'component')
-			return { order, mixed, noTarget, added, removed, highlighted, path: view.selector.path,
-				othersAdded, othersMixed, othersNoNavigation, othersRestored, othersRetained,
+			return { order, mixed, noTarget, added, highlighted, path: view.selector.path,
+				fullyNotHighlighted, groupUnchanged, initiallyNotHighlighted, noEmptyOthers, removedNotDuplicated, uniqueHighlights,
+				othersAdded, othersChecked, othersMixed, othersNoNavigation, othersRetained, othersUnchanged,
 				groupSelected: calls.some(([path]) => path === 'component') }
 		}
 		finally { view.dispose() }
 	})
 	assert.deepEqual(result.order, [
 		['component', false, false], ['other', false, false], ['zulu', false, false],
-		[':others', true, false], ['component.alpha', false, false], ['other.zulu', false, false],
+		[':others', true, false], ['component.relation.alpha', false, false], ['other.zulu', false, false],
 		['component', true, false], ['component.alpha', false, true],
 		['component.relation', false, true], ['component.zulu', false, true]
 	])
 	assert.deepEqual(result.added, [['component.relation', 'add'], ['component.zulu', 'add']])
-	assert.deepEqual(result.removed, [
-		['component.alpha', undefined], ['component.relation', undefined], ['component.zulu', undefined]
+	assert.deepEqual(result.othersAdded, [['other.zulu', undefined], ['other.zulu', 'add']])
+	assert.equal(result.othersChecked, true)
+	assert.equal(result.othersUnchanged, true)
+	assert.equal(result.initiallyNotHighlighted, true)
+	assert.equal(result.fullyNotHighlighted, true)
+	assert.equal(result.groupUnchanged, true)
+	assert.equal(result.removedNotDuplicated, true)
+	assert.deepEqual(result.uniqueHighlights, [
+		'component', 'component.relation.alpha', 'other.zulu', 'component.alpha', 'component.relation', 'component.zulu'
 	])
-	assert.deepEqual(result.othersAdded,
-		['component.alpha', 'other.zulu'])
-	assert.deepEqual(result.othersRestored, result.othersAdded)
 	assert.equal(result.othersMixed, true)
 	assert.equal(result.othersNoNavigation, true)
 	assert.equal(result.othersRetained, true)
 	assert.equal(result.mixed, true)
 	assert.equal(result.noTarget, true)
+	assert.equal(result.noEmptyOthers, true)
 	assert.equal(result.highlighted, true)
 	assert.equal(result.groupSelected, false)
 	assert.equal(result.path, 'component')
-	console.log('Component groups: ordering, partial selection, add/remove, duplicate state and navigation passed')
+	console.log('Component groups: unique paths, partial selection, addition-only headings and navigation passed')
 }
 finally {
 	await browser?.close()
