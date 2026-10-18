@@ -1,5 +1,7 @@
-import { PropertySelect }             from '../property-select.js'
+import type { ComponentGroup }        from '../property-select.js'
+import type { ObjectContext }         from '../property-select.js'
 import type { PropertyDescription }   from '../property-select.js'
+import { PropertySelect }             from '../property-select.js'
 import type { PropertySelectOptions } from '../property-select.js'
 import type { SearchResult }          from '../property-select.js'
 import type { UsedProperty }          from '../property-select.js'
@@ -348,7 +350,7 @@ export class PropertySelectView
 			}
 		}
 		if (search.status === 'idle') {
-			const groups = [...this.selector.componentGroups].sort((a, b) =>
+			const groups = this.expandedGroups().sort((a, b) =>
 				a.property.label.localeCompare(b.property.label, undefined, { sensitivity: 'base' }))
 			for (const group of groups) {
 				results = [...results, { depth: 0, group: true, property: group.property, segments: [] },
@@ -418,15 +420,33 @@ export class PropertySelectView
 				...(!this.selector.path ? this.related.values() : [])]
 		}
 		return groups.find(group => group.property.path === path)?.properties
-			?? this.selector.componentGroups.find(group => group.property.path === path)?.properties ?? []
+			?? this.expandedGroups().find(group => group.property.path === path)?.properties ?? []
 	}
 
-	private propertyGroups()
+	private expandedGroups()
 	{
-		const context = this.selector.context
-		return (context?.groups ?? []).map(group => ({
-			property: { kind: 'terminal' as const, label: group.label || group.name, name: group.name,
-				order: 0, path: `:group:${group.name}` },
+		return this.selector.componentGroups.flatMap(group => {
+			const groups = this.propertyGroups(group, group.property)
+			const grouped = new Set(groups.flatMap(group => group.properties.map(property => property.path)))
+			const properties = group.properties.filter(property => !grouped.has(property.path))
+			if (properties.length) groups.push({
+				property: { ...group.property, kind: 'relation',
+					label: `${group.property.label} › ${this.selector.translate('Others').toLocaleLowerCase()}` },
+				properties
+			})
+			return groups
+		})
+	}
+
+	private propertyGroups(
+		context: Pick<ObjectContext, 'groups' | 'properties'> | undefined = this.selector.context,
+		parent?: PropertyDescription
+	): ComponentGroup[]
+	{
+		return (context?.groups ?? []).map<ComponentGroup>(group => ({
+			property: { kind: 'terminal',
+				label: (parent ? parent.label + ' › ' : '') + (group.label || group.name), name: group.name,
+				order: 0, path: `:group:${parent ? parent.path + ':' : ''}${group.name}` },
 			properties: context!.properties.filter(property => group.properties.includes(property.path))
 		})).filter(group => group.properties.length)
 	}

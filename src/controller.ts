@@ -40,6 +40,7 @@ export interface PropertySelectOptions
 
 export interface ComponentGroup
 {
+	groups?: ObjectContext['groups']
 	property: PropertyDescription
 	properties: readonly PropertyDescription[]
 }
@@ -423,17 +424,28 @@ export class PropertySelect
 		this.componentsPath = context?.path ?? ''
 		if (!context || this.disposed) return
 		const groups: ComponentGroup[] = []
-		for (const property of context.properties) {
-			if (abort.signal.aborted || this.disposed) return
-			if (property.kind !== 'relation' || !property.component) continue
-			try {
-				const linked = await this.metadata.context(this.root, property.path, abort.signal)
-				groups.push({ property, properties: linked.properties })
-			}
-			catch (error) {
-				if (!abort.signal.aborted && !this.disposed) this.emit({ type: 'error', error })
+		const expand = async (context: ObjectContext, ancestors: ReadonlySet<string>, labels: readonly string[]) => {
+			for (const property of context.properties) {
+				if (abort.signal.aborted || this.disposed) return
+				if (property.kind !== 'relation' || !property.component || (property.target && ancestors.has(property.target)))
+					continue
+				try {
+					const linked = await this.metadata.context(this.root, property.path, abort.signal)
+					if (abort.signal.aborted || this.disposed) return
+					if (ancestors.has(linked.type)) continue
+					const pathLabels = [...labels, property.label]
+					groups.push({
+						groups: linked.groups,
+						property: { ...property, label: pathLabels.join(' › ') }, properties: linked.properties
+					})
+					await expand(linked, new Set([...ancestors, linked.type]), pathLabels)
+				}
+				catch (error) {
+					if (!abort.signal.aborted && !this.disposed) this.emit({ type: 'error', error })
+				}
 			}
 		}
+		await expand(context, new Set(this.navigation.trail.map(context => context.type)), [])
 		if (abort.signal.aborted || this.disposed || this.path !== context.path) return
 		this.componentsValue = groups
 		this.emit({ type: 'change' })

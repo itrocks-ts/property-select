@@ -9,10 +9,12 @@ function provider()
 		calls,
 		async context(_root, path) {
 			calls.push(path)
-			return { label: path || 'Root', path, type: path || 'Root', properties: path
+			const type = !path ? 'Root'
+				: path.endsWith('related') ? 'Related' : path === 'ordinary' ? 'Ordinary' : 'Component'
+			return { label: path || 'Root', path, type, properties: path
 				? ['name', 'related'].map((name, order) => ({
 					kind: name === 'related' ? 'relation' : 'terminal', label: name, name, order,
-					path: `${path}.${name}`, component: name === 'related'
+					path: `${path}.${name}`, component: name === 'related', target: name === 'related' ? 'Related' : undefined
 				}))
 				: ['component', 'ordinary'].map((name, order) => ({
 					kind: 'relation', label: name, name, order, path: name, component: name === 'component'
@@ -39,9 +41,9 @@ test('component groups keep the ordinary relation and select only missing or use
 	} })
 	try {
 		await selector.mount()
-		assert.deepEqual([...new Set(metadata.calls)], ['', 'component'])
+		assert.deepEqual([...new Set(metadata.calls)], ['', 'component', 'component.related'])
 		assert.deepEqual(selector.context.properties.map(property => property.path), ['component', 'ordinary'])
-		assert.deepEqual(selector.componentGroups.map(group => group.property.path), ['component'])
+		assert.deepEqual(selector.componentGroups.map(group => group.property.path), ['component', 'component.related'])
 		await selector.selectComponent('component', true)
 		assert.deepEqual(calls, [['component.related', 'add']])
 		await selector.selectComponent('component', false)
@@ -53,7 +55,7 @@ test('component groups keep the ordinary relation and select only missing or use
 			return original(...args)
 		}
 		assert.equal(await selector.navigate('ordinary'), false)
-		assert.deepEqual(selector.componentGroups.map(group => group.property.path), ['component'])
+		assert.deepEqual(selector.componentGroups.map(group => group.property.path), ['component', 'component.related'])
 		await selector.navigate('component')
 		assert.deepEqual(selector.componentGroups.map(group => group.property.path), ['component.related'])
 		assert.ok(!metadata.calls.includes('component.related.related'))
@@ -159,6 +161,108 @@ test('single and group checks change before metadata or the consumer completes',
 		await started
 		finish()
 		await removing
+	}
+	finally { selector.dispose() }
+})
+
+function recursiveProvider()
+{
+	const calls = []
+	const types = {
+		History: { movie: 'Movie' },
+		Movie: { cast: 'Credit', director: 'Credit', history: 'History', title: null },
+		Credit: { movie: 'Movie', name: null }
+	}
+	return {
+		calls,
+		async context(_root, path) {
+			calls.push(path)
+			let type = 'History'
+			for (const name of path ? path.split('.') : []) type = types[type][name]
+			const properties = Object.entries(types[type]).map(([name, target], order) => ({
+				component: !!target, kind: target ? 'relation' : 'terminal', label: name, name, order,
+				path: path ? `${path}.${name}` : name, ...(target ? { target } : {})
+			}))
+			const title = properties.find(property => property.name === 'title')
+			return { groups: title ? [{ label: 'Overview', name: 'overview', properties: [title.path] }] : [],
+				label: type, path, properties, type }
+		},
+		async resolve() { throw new Error('Use cached authorised contexts') }
+	}
+}
+
+test('recursive expansion preserves functional groups and sibling paths and stops at every ancestor', async () => {
+	const metadata = recursiveProvider()
+	const batches = []
+	const selector = new PropertySelect({ metadata, root: 'history', consumer: {
+		select: async intent => ({ ...intent, status: 'added' }),
+		async selectMany(intents) {
+			batches.push(intents.map(intent => intent.path))
+			return intents.map(intent => ({ ...intent, status: 'added' }))
+		}
+	} })
+	try {
+		assert.equal(await selector.mount(), true)
+		assert.deepEqual(metadata.calls, ['', 'movie', 'movie.cast', 'movie.director'])
+		assert.deepEqual(selector.componentGroups.map(group => [group.property.path, group.property.label]), [
+			['movie', 'movie'], ['movie.cast', 'movie › cast'], ['movie.director', 'movie › director']
+		])
+		assert.deepEqual(selector.componentGroups[0].groups, [
+			{ label: 'Overview', name: 'overview', properties: ['movie.title'] }
+		])
+		assert.ok(selector.componentGroups[0].properties.some(property => property.path === 'movie.history'))
+		assert.equal(metadata.calls.includes('movie.history'), false)
+		assert.equal(metadata.calls.includes('movie.cast.movie'), false)
+		await selector.selectComponent('movie.cast', true)
+		assert.deepEqual(batches, [['movie.cast.movie', 'movie.cast.name']])
+		await selector.activate('movie.cast.name')
+		assert.equal(await selector.navigate('movie'), true)
+		assert.deepEqual(selector.componentGroups.map(group => group.property.path), ['movie.cast', 'movie.director'])
+	}
+	finally { selector.dispose() }
+})
+
+test('missing target ids still stop expansion when the loaded context returns to an ancestor', async () => {
+	const original = recursiveProvider()
+	const selector = new PropertySelect({ root: 'history', metadata: {
+		...original,
+		async context(...args) {
+			const context = await original.context(...args)
+			return { ...context, properties: context.properties.map(({ target, ...property }) => property) }
+		}
+	} })
+	try {
+		await selector.mount()
+		assert.deepEqual(selector.componentGroups.map(group => group.property.path),
+			['movie', 'movie.cast', 'movie.director'])
+		assert.ok(original.calls.includes('movie.history'))
+		assert.ok(original.calls.includes('movie.cast.movie'))
+		assert.equal(original.calls.includes('movie.history.movie'), false)
+	}
+	finally { selector.dispose() }
+})
+
+test('late recursive expansion cannot replace groups after navigation', async () => {
+	const metadata = recursiveProvider()
+	const original = metadata.context
+	let release, entered
+	const waiting = new Promise(resolve => { entered = resolve })
+	metadata.context = async (...args) => {
+		if (args[1] === 'movie.cast') {
+			entered()
+			await new Promise(resolve => { release = resolve })
+		}
+		return original(...args)
+	}
+	const selector = new PropertySelect({ metadata, root: 'history' })
+	const mounting = selector.mount()
+	await waiting
+	try {
+		assert.equal(await selector.navigate('movie.director'), true)
+		release()
+		await mounting
+		assert.equal(selector.path, 'movie.director')
+		assert.deepEqual(selector.componentGroups, [])
 	}
 	finally { selector.dispose() }
 })

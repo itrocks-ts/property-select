@@ -185,12 +185,18 @@ labels, after filtering authorised properties.
 
 A relation marked `component: true` in `PropertyDescription` also appears as a group after the functional groups
 and “others”. Its ordinary relation row stays selectable in the main list.
-The group displays one level of authorised properties from the related type, alphabetically, using their full paths
-and the usual checkboxes, navigation, highlighting, locate controls and transport gestures.
-Groups appear in ordinary object views, not search results. Nested components expand only after navigating into
-their parent object.
+The related object's functional groups are preserved, with remaining direct properties under “others”.
+Nested expanded relations are explored recursively. Every heading includes its complete expansion path,
+such as “Film › Overview” or “Film › Cast › others”. Each group displays its authorised properties alphabetically,
+using their full paths and the usual checkboxes, navigation, highlighting, locate controls and transport gestures.
+Empty groups are omitted. Groups appear in ordinary object views, not search results.
 
-`componentGroups` exposes detached `ComponentGroup` values with `property` and `properties`.
+Automatic expansion stops before returning to any ancestor type, including ancestors of the current navigation
+context. Sibling relations to the same type expand independently. A stopped relation remains selectable and
+manually navigable; it produces no additional subgroup.
+
+`componentGroups` exposes detached `ComponentGroup` values for each expanded relation, with `property`, `properties`
+and optional functional `groups` from its authorised context. The relation label includes its expansion path.
 `selectComponent(path, selected): Promise<void>` adds missing children when selected and removes present children
 when deselected. `selectMany(paths, selected): Promise<void>` applies the same group selection to arbitrary paths.
 When supplied, `ConsumerPort.selectMany(intents, signal)` receives the complete batch once and returns
@@ -199,7 +205,8 @@ selection event and acknowledgement. `usedPaths` reflects pending single and gro
 metadata resolution or consumer calls. Host configuration remains authoritative once the operation settles; disposal
 aborts the entire batch. The group checkbox is checked when all
 children are present and indeterminate when only some are present. Checking its checkbox or clicking its name adds
-missing children; unchecking its checkbox removes selected children in one batch. Its chevron opens the relation.
+missing children from that displayed group; unchecking its checkbox removes selected children in one batch.
+An “others” heading has a chevron opening its relation; functional headings have no navigation control.
 Group headings are never highlighted as used,
 including when their relation itself is selected in the ordinary list.
 The group has no locate control and cannot transport or select the relation itself.
