@@ -48,10 +48,10 @@ try {
 		}
 		const host = document.querySelector('#host')
 		const view = new PropertySelectView(host, {
-			metadata, root: 'example', translate: text => ({ Name: 'Zulu', Note: 'Alpha' })[text] || text,
+			metadata, root: 'example', translate: text => ({ Name: 'Zulu', Note: 'Alpha', Others: 'Autres' })[text] || text,
 			usedPaths: ['name', 'child.name', 'child.note', ['child', 'name'], 'child.child', 'child.child.name', 'missing.name']
 		})
-		const marked = () => [...host.querySelectorAll('.ps-used')].map(row => row.dataset.path)
+		const marked = () => [...host.querySelectorAll('.ps-used:not(.ps-group)')].map(row => row.dataset.path)
 		try {
 			await view.mount()
 			check('configured nested columns are highlighted once after direct properties', marked(),
@@ -59,7 +59,7 @@ try {
 			check('nested columns follow direct properties and use translated alphabetical order',
 				[...host.querySelectorAll('.ps-property')].map(row =>
 					[...row.querySelectorAll('button:not(.ps-locate)')].map(button => button.textContent).join('')),
-				['Child›', 'Name', 'Note', 'Child › Alpha', 'Child › Child›', 'Child › Child › Zulu', 'Child › Zulu'])
+				['Child›', 'Name', 'Note', 'Autres', 'Child › Alpha', 'Child › Child›', 'Child › Child › Zulu', 'Child › Zulu'])
 			const selected = []
 			view.selector.subscribe(event => { if (event.type === 'select') selected.push(event.intent.path) })
 			host.querySelector('[data-path="child.note"] .ps-main').click()
@@ -83,6 +83,7 @@ try {
 			while (selected.length < 2) await new Promise(resolve => setTimeout(resolve, 0))
 			check('retained nested rows remain selectable', selected[1], 'child.name')
 			await view.selector.refresh()
+			check('refresh removes an empty Others group', !!host.querySelector('.ps-group'), false)
 			check('refresh removes unused temporary root rows',
 				!!host.querySelector('.ps-property[data-path="child.name"]'), false)
 			const row = host.querySelector('.ps-property[data-path="name"]')

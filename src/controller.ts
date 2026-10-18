@@ -316,8 +316,14 @@ export class PropertySelect
 		this.assertLive()
 		const group = this.componentGroups.find(group => group.property.path === normalisePath(path))
 		if (!group) return
-		const paths = group.properties.filter(property => this.usedPaths.includes(property.path) !== selected)
-			.map(property => property.path)
+		await this.selectMany(group.properties.map(property => property.path), selected)
+	}
+
+	async selectMany(properties: readonly PropertyPath[], selected: boolean): Promise<void>
+	{
+		this.assertLive()
+		const paths = [...new Set(properties.map(normalisePath))]
+			.filter(path => this.usedPaths.includes(path) !== selected)
 		const finish = this.optimisticSelection(paths, selected)
 		try { await this.intentions.selectMany(paths, selected ? 'add' : undefined) }
 		finally { finish() }

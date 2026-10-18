@@ -146,8 +146,10 @@ clearing local recents. `translate(text)` defaults to identity or calls the supp
 `usedProperties` exposes a detached list of `UsedProperty` descriptions for configured nested columns, with translated
 full labels. Each description includes `segments`, ordered from the first relation through the final property, with
 its translated label and full path.
-The browser appends these highlighted columns after direct properties and component groups at the root,
-alphabetically by those labels.
+The browser appends these highlighted columns after direct properties and before component groups at the root,
+alphabetically by those labels, under an “Others” heading shown only when there are rows.
+Its checkbox and name select or deselect all rows in that section, including temporarily retained rows;
+the checkbox is indeterminate when only some rows are selected.
 Intermediate path segments include their following chevron and space in one navigation target;
 they open the chosen object without selecting a property; the final name and checkbox keep
 their usual actions. Used columns are excluded from search results and nested object views; unknown paths are omitted.
@@ -164,7 +166,7 @@ They remain separate from operation errors, which survive scrolling, state saves
 ## Component groups
 
 A relation marked `component: true` in `PropertyDescription` also appears as a group after the ordinary alphabetical
-properties and before configured column paths. Its ordinary relation row stays selectable in the main list.
+properties and configured column paths. Its ordinary relation row stays selectable in the main list.
 The group displays one level of authorised properties from the related type, alphabetically, using their full paths
 and the usual checkboxes, navigation, highlighting, locate controls and transport gestures.
 Groups appear in ordinary object views, not search results. Nested components expand only after navigating into
@@ -172,7 +174,8 @@ their parent object.
 
 `componentGroups` exposes detached `ComponentGroup` values with `property` and `properties`.
 `selectComponent(path, selected): Promise<void>` adds missing children when selected and removes present children
-when deselected. When supplied, `ConsumerPort.selectMany(intents, signal)` receives the complete batch once and returns
+when deselected. `selectMany(paths, selected): Promise<void>` applies the same group selection to arbitrary paths.
+When supplied, `ConsumerPort.selectMany(intents, signal)` receives the complete batch once and returns
 one `Outcome` per intention; consumers with only `select` keep sequential selection. Each child retains its own
 selection event and acknowledgement. `usedPaths` reflects pending single and group checks synchronously, before
 metadata resolution or consumer calls. Host configuration remains authoritative once the operation settles; disposal

@@ -68,9 +68,25 @@ try {
 			await view.mount()
 			const order = [...host.querySelectorAll('.ps-property')].map(row =>
 				[row.dataset.path, row.classList.contains('ps-group'), row.classList.contains('ps-component')])
-			const group = () => host.querySelector('.ps-group')
+			const group = () => host.querySelector('.ps-group[data-path="component"]')
 			const mixed = group().querySelector('input').indeterminate
 			const noTarget = !group().querySelector('.ps-locate')
+			const others = () => host.querySelector('.ps-group[data-path=":others"]')
+			const othersNoNavigation = !others().querySelector('.ps-open, .ps-locate')
+			others().querySelector('input').click()
+			await wait(() => !used.size && !view.selector.usedPaths.length)
+			const othersRetained = !!others() && !others().querySelector('input').checked
+				&& !others().querySelector('input').indeterminate
+			others().querySelector('input').click()
+			await wait(() => used.has('component.alpha') && used.has('other.zulu'))
+			const othersAdded = [...used].sort()
+			host.querySelector('.ps-property[data-path="other.zulu"] .ps-main').click()
+			await wait(() => !used.has('other.zulu'))
+			const othersMixed = others().querySelector('input').indeterminate
+			others().querySelector('.ps-main').click()
+			await wait(() => used.has('other.zulu') && others().querySelector('input').checked)
+			const othersRestored = [...used].sort()
+			calls.length = 0
 			group().querySelector('input').click()
 			await wait(() => used.has('component.alpha') && used.has('component.zulu') && used.has('component.relation'))
 			await wait(() => group().querySelector('input').checked)
@@ -88,20 +104,27 @@ try {
 			group().querySelector('.ps-open').click()
 			await wait(() => view.selector.path === 'component')
 			return { order, mixed, noTarget, added, removed, highlighted, path: view.selector.path,
+				othersAdded, othersMixed, othersNoNavigation, othersRestored, othersRetained,
 				groupSelected: calls.some(([path]) => path === 'component') }
 		}
 		finally { view.dispose() }
 	})
-	assert.deepEqual(result.order.slice(0, 7), [
+	assert.deepEqual(result.order, [
 		['component', false, false], ['other', false, false], ['zulu', false, false],
+		[':others', true, false], ['component.alpha', false, false], ['other.zulu', false, false],
 		['component', true, false], ['component.alpha', false, true],
 		['component.relation', false, true], ['component.zulu', false, true]
 	])
-	assert.deepEqual(result.order.slice(7).map(([path]) => path), ['component.alpha', 'other.zulu'])
 	assert.deepEqual(result.added, [['component.relation', 'add'], ['component.zulu', 'add']])
 	assert.deepEqual(result.removed, [
 		['component.alpha', undefined], ['component.relation', undefined], ['component.zulu', undefined]
 	])
+	assert.deepEqual(result.othersAdded,
+		['component.alpha', 'other.zulu'])
+	assert.deepEqual(result.othersRestored, result.othersAdded)
+	assert.equal(result.othersMixed, true)
+	assert.equal(result.othersNoNavigation, true)
+	assert.equal(result.othersRetained, true)
 	assert.equal(result.mixed, true)
 	assert.equal(result.noTarget, true)
 	assert.equal(result.highlighted, true)
