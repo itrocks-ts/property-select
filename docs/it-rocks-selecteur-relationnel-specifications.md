@@ -220,7 +220,7 @@ The SVG swatches below are part of this reference and must be updated with the c
 | ![Colour](colours/used.svg)       | Already used property             | COL-03 | `#2f8943` at 10%    |
 | ![Colour](colours/surface.svg)    | Standard background               | COL-04 | `#fff`    |
 | ![Colour](colours/text.svg)       | Standard text                     | COL-04 | `#444`    |
-| ![Colour](colours/group.svg)      | Functional group heading (future) | COL-06 | `#e8f0fa` |
+| ![Colour](colours/group.svg)      | Functional group heading          | COL-06 | `#eee` |
 
 **COL-02. Selector hover.** All selector action areas and navigation controls use the same neutral `#f4f4f4` hover as `.action` in `@itrocks/action-bar`.
 The right-hand chevron has its own hover area, separate from the checkbox and name.
@@ -235,7 +235,8 @@ A checkbox in the first cell reflects committed usage and requests addition or r
 Its hover follows COL-02, like every other property.
 
 **COL-04. Neutral surfaces.** Standard property backgrounds are white `#fff`, text is `#444`
-and separators are `#ddd`. Target buttons have white backgrounds. A selected relation’s chevron area shares the row’s green background;
+and separators are `#ddd`. The current-position breadcrumb header uses `#eee`, like group headings.
+Target buttons have white backgrounds. A selected relation’s chevron area shares the row’s green background;
 unselected chevrons remain white. Only the target has a left border and the same width as
 the search reset button. The chevron has no border and expands after the name. Only their own hover changes their background to COL-02.
 These neutral colours carry no addition, deletion or grouping meaning.
@@ -244,13 +245,11 @@ These neutral colours carry no addition, deletion or grouping meaning.
 mean that the requested column has been located or added. This transient confirmation is shared by new and existing
 columns; it must not imply that every activation created a column.
 
-**COL-06. Functional group heading (reserved for future use).** Reserve a light blue background `#e8f0fa`, with
+**COL-06. Functional group heading.** Use a light grey background `#eee`, with
 readable text, for a heading that names a functional group of properties. Use exactly the same heading colour and
 presentation whether the properties belong to the current object or to a related object automatically opened inline
 at the current level. Both represent the same functional grouping to the user; the underlying object structure must
 not introduce a visual distinction. A group heading is a structural separator, not an addition or used-property state.
-This reserves the visual convention only; functional groups and automatically opened inline relations remain future
-features described in [P2-D](#p2-d-functional-groups-and-inline-relations).
 
 **COL-07. Themes and accessibility.** The values above define the light-theme reference. Theme variants must preserve
 the meanings and the identical treatment of both kinds of functional group in COL-06. Keep labels, checkboxes, the addition

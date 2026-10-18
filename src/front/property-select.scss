@@ -22,7 +22,7 @@
 
 .ps-breadcrumb {
 	align-items: center;
-	background: #f8f8f8;
+	background: #eee;
 	border-bottom: 1px solid #ddd;
 	display: flex;
 	flex: none;
@@ -190,5 +190,5 @@
 }
 .right-pane:has(.property-select) .ps-suggestions button { flex: none; }
 
-.property-select .ps-group { background: #e8f0fa; font-weight: 700; }
+.property-select .ps-group { background: #eee; font-weight: 700; }
 .property-select .ps-group > .ps-open:not(:hover) { background-color: inherit; }
