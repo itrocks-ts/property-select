@@ -4,6 +4,8 @@ import type { SearchResult }          from '../property-select.js'
 import type { UsedProperty }          from '../property-select.js'
 import { PointerTransport }           from './pointer-transport.js'
 
+type PropertyRow = SearchResult & { group?: boolean; component?: string }
+
 export type PropertySelectViewOptions = { template?: string; templateUrl?: string | URL }
 
 /** Owns one mounted controller and its DOM. Importing this module never activates a host. */
@@ -87,7 +89,10 @@ export class PropertySelectView
 		}
 		const path = button.dataset.path!
 		const action = button.dataset.action
-		const operation = action === 'shortcut' ? this.selector.shortcut(path)
+		const operation = action === 'group'
+			? this.selector.selectComponent(path, button instanceof HTMLInputElement
+				? button.checked : !this.groupChecked(path))
+			: action === 'shortcut' ? this.selector.shortcut(path)
 			: action === 'navigate' ? this.selector.navigate(path)
 			: action === 'add' ? this.selector.select(path, 'add')
 			: action === 'select' ? this.selector.select(path) : this.selector.activate(path)
@@ -284,12 +289,10 @@ export class PropertySelectView
 				this.related.set(property.path, property)
 		const fingerprint = JSON.stringify([
 			context, state.branch, state.current, state.query, search.results, search.status,
-			this.selector.suggestions, usedPaths, this.selector.usedProperties, [...this.related.values()]
+			this.selector.suggestions, usedPaths, this.selector.usedProperties, [...this.related.values()],
+			this.selector.componentGroups
 		])
-		for (const [path, row] of this.rows) {
-			row.querySelector<HTMLInputElement>('.ps-check')!.checked = usedPaths.includes(path)
-			row.querySelector<HTMLButtonElement>('.ps-locate')!.disabled = !usedPaths.includes(path)
-		}
+		this.updateChecks()
 		if (fingerprint === this.fingerprint)
 			return
 		this.fingerprint = fingerprint
@@ -309,13 +312,23 @@ export class PropertySelectView
 			this.breadcrumb!.append(button)
 		}
 		this.positionScroll(this.breadcrumb!, state.scroll.breadcrumb?.left ?? left, 0)
-		let results: readonly SearchResult[] = search.status === 'idle'
+		let results: readonly PropertyRow[] = search.status === 'idle'
 			? context.properties.map(property => ({ depth: 0, property, segments: [] })) : search.results
 		if (search.status === 'idle')
 			results = [...results].sort((a, b) =>
 				(a.property.label || a.property.name).localeCompare(
 					b.property.label || b.property.name,
 					undefined, { sensitivity: 'base' }) || a.property.path.localeCompare(b.property.path))
+		if (search.status === 'idle') {
+			const groups = [...this.selector.componentGroups].sort((a, b) =>
+				a.property.label.localeCompare(b.property.label, undefined, { sensitivity: 'base' }))
+			for (const group of groups) {
+				results = [...results, { depth: 0, group: true, property: group.property, segments: [] },
+					...[...group.properties].sort((a, b) =>
+						a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))
+						.map(property => ({ component: group.property.path, depth: 0, property, segments: [] }))]
+			}
+		}
 		if (search.status === 'idle' && !context.path) {
 			const related = [...this.related.values()]
 			related.sort((a, b) => a.label.localeCompare(b.label,
@@ -334,7 +347,7 @@ export class PropertySelectView
 		// Replace the last unfocused row, then release the retained row when focus leaves it.
 		if (retained && results.length)
 			results = results.slice(0, -1)
-		const pathsPresent = new Set(results.map(result => result.property.path))
+		const pathsPresent = new Set(results.map(result => this.rowKey(result)))
 		if (retained) {
 			retained.dataset.retained = 'true'
 			pathsPresent.add(retained.dataset.path!)
@@ -345,27 +358,22 @@ export class PropertySelectView
 				this.rows.delete(path)
 			}
 		for (const [index, result] of results.entries()) {
-			const property = result.property
-			const key = JSON.stringify([property, result.segments])
-			let row = this.rows.get(property.path)
+			const key = JSON.stringify(result)
+			const rowKey = this.rowKey(result)
+			let row = this.rows.get(rowKey)
 			if (!row || row.dataset.content !== key) {
 				const replacement = this.row(result)
 				replacement.dataset.content = key
 				row?.replaceWith(replacement)
 				row = replacement
-				this.rows.set(property.path, row)
+				this.rows.set(rowKey, row)
 			}
 			delete row.dataset.retained
 			const before = this.list!.children[index]
 			if (before !== row)
 				this.list!.insertBefore(row, before || null)
 		}
-		const used = new Set(usedPaths)
-		for (const [path, row] of this.rows) {
-			row.classList.toggle('ps-used', used.has(path))
-			row.querySelector<HTMLInputElement>('.ps-check')!.checked = used.has(path)
-			row.querySelector<HTMLButtonElement>('.ps-locate')!.disabled = !used.has(path)
-		}
+		this.updateChecks()
 		if (retained && (this.list!.lastElementChild !== retained))
 			this.list!.append(retained)
 		const scrollKey = this.scrollKey()
@@ -383,17 +391,49 @@ export class PropertySelectView
 		}
 	}
 
-	private row(result: SearchResult): HTMLLIElement
+	private groupChecked(path: string): boolean
+	{
+		const properties = this.selector.componentGroups.find(group => group.property.path === path)?.properties ?? []
+		return !!properties.length && properties.every(property => this.selector.usedPaths.includes(property.path))
+	}
+
+	private rowKey(result: PropertyRow): string
+	{
+		return result.group ? `group:${result.property.path}`
+			: result.component ? `component:${result.property.path}` : result.property.path
+	}
+
+	private updateChecks(): void
+	{
+		const used = new Set(this.selector.usedPaths)
+		for (const row of this.rows.values()) {
+			const checkbox = row.querySelector<HTMLInputElement>('.ps-check')!
+			const group = row.dataset.group
+			const checked = group ? this.groupChecked(group) : used.has(row.dataset.path!)
+			checkbox.checked = checked
+			checkbox.indeterminate = !!group && !checked && !!this.selector.componentGroups
+				.find(item => item.property.path === group)?.properties.some(property => used.has(property.path))
+			if (group) checkbox.disabled = !this.selector.componentGroups
+				.find(item => item.property.path === group)?.properties.length
+			row.classList.toggle('ps-used', checked)
+			const locate = row.querySelector<HTMLButtonElement>('.ps-locate')
+			if (locate) locate.disabled = !checked
+		}
+	}
+
+	private row(result: PropertyRow): HTMLLIElement
 	{
 		const property = result.property
 		const row = this.host.ownerDocument.createElement('li')
-		row.className = 'ps-property'
+		row.className = 'ps-property' + (result.group ? ' ps-group' : result.component ? ' ps-component' : '')
+		if (result.group) row.dataset.group = property.path
 		row.dataset.kind = property.kind
 		row.dataset.path = property.path
 		const label = property.label || property.name
 		const main = this.button(label, 'select', property.path)
 		main.className = 'ps-main'
-		main.dataset.focus = `main:${property.path}`
+		main.dataset.focus = `main:${this.rowKey(result)}`
+		if (result.group) main.dataset.action = 'group'
 		const cell = this.host.ownerDocument.createElement('label')
 		cell.className = 'ps-check-cell'
 		const checkbox = this.host.ownerDocument.createElement('input')
@@ -401,7 +441,8 @@ export class PropertySelectView
 		checkbox.className = 'ps-check'
 		checkbox.dataset.action = 'select'
 		checkbox.dataset.path = property.path
-		checkbox.dataset.focus = `check:${property.path}`
+		checkbox.dataset.focus = `check:${this.rowKey(result)}`
+		if (result.group) checkbox.dataset.action = 'group'
 		checkbox.setAttribute('aria-label', `${this.selector.translate('Select')} ${label}`)
 		cell.append(checkbox)
 		row.append(cell)
@@ -423,10 +464,11 @@ export class PropertySelectView
 		if (property.kind === 'relation') {
 			const open = this.button('›', 'navigate', property.path)
 			open.className = 'ps-open'
+			open.dataset.focus = `navigate:${this.rowKey(result)}`
 			open.setAttribute('aria-label', `${this.selector.translate('Open')} ${label}`)
 			row.append(open)
 		}
-		row.append(locate)
+		if (!result.group) row.append(locate)
 		return row
 	}
 

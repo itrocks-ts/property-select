@@ -1,3 +1,4 @@
+export type { ComponentGroup }        from './controller.js'
 export { PropertySelect }             from './controller.js'
 export type { PropertySelectOptions } from './controller.js'
 export type { SelectorEvent }         from './controller.js'

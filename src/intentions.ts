@@ -178,6 +178,41 @@ export class Intentions
 		}
 	}
 
+	async selectMany(paths: readonly PropertyPath[], action?: SelectionIntent['action']): Promise<void>
+	{
+		if (!this.consumer?.selectMany) {
+			for (const path of paths) {
+				if (this.disposed) return
+				const outcome = await this.select(path, action)
+				if (outcome?.status === 'rejected') return
+			}
+			return
+		}
+		const pending = paths.map(path => this.create(path, action))
+		if (!pending.length) return
+		try {
+			for (const item of pending) {
+				item.property = await resolveProperty(this.provider, this.root, item.intent.path, item.abort.signal)
+				if (this.disposed || pending.some(item => !this.live(item))) return
+			}
+			for (const item of pending) {
+				item.phase = 'selected'
+				this.emit({ type: 'select', intent: item.intent })
+			}
+			if (this.disposed || pending.some(item => !this.live(item))) return
+			const signal = AbortSignal.any(pending.map(item => item.abort.signal))
+			const outcomes = await this.consumer.selectMany(pending.map(item => item.intent), signal)
+			if (this.disposed || pending.some(item => !this.live(item))) return
+			if (outcomes.length !== pending.length || pending.some(item =>
+				!outcomes.some(outcome => outcome.id === item.intent.id && outcome.path === item.intent.path)))
+				throw new Error('Mismatched group selection response')
+			for (const outcome of outcomes) this.acknowledge(outcome)
+		}
+		catch (error) {
+			for (const item of pending) this.failure(item, error)
+		}
+	}
+
 	private create(input: PropertyPath, action?: SelectionIntent['action']): Pending
 	{
 		if (this.disposed)

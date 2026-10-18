@@ -12,6 +12,7 @@ export interface ConsumerPort
 	end(id: InteractionId, sample: PointerSample): Promise<Outcome>
 	move(id: InteractionId, sample: PointerSample): void
 	select(intent: SelectionIntent, signal: AbortSignal): Promise<Outcome>
+	selectMany?(intents: readonly SelectionIntent[], signal: AbortSignal): Promise<readonly Outcome[]>
 }
 
 export interface MetadataProvider
@@ -46,6 +47,7 @@ export interface PointerSample
 
 export interface PropertyDescription
 {
+	component?: boolean
 	kind: 'terminal' | 'relation'
 	label: string
 	name: string

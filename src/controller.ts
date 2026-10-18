@@ -38,6 +38,12 @@ export interface PropertySelectOptions
 	usedPaths?: readonly PropertyPath[]
 }
 
+export interface ComponentGroup
+{
+	property: PropertyDescription
+	properties: readonly PropertyDescription[]
+}
+
 export interface UsedProperty extends PropertyDescription
 {
 	segments: readonly { label: string; path: string }[]
@@ -47,8 +53,12 @@ export class PropertySelect
 {
 
 	private adviceValue: string[]
+	private componentsAbort?: AbortController
+	private componentsPath = ''
+	private componentsValue: ComponentGroup[] = []
 	private disposed = false
 	private mounted = false
+	private readonly pendingSelections = new Map<string, { selected: boolean }>()
 	private readonly metadata: MetadataProvider
 	private readonly persistence?: StatePersistence
 	private persistenceErrorValue?: unknown
@@ -114,6 +124,11 @@ export class PropertySelect
 		return this.navigation.branchContexts
 	}
 
+	get componentGroups(): readonly ComponentGroup[]
+	{
+		return this.status !== 'loading' && this.componentsPath === this.path ? structuredClone(this.componentsValue) : []
+	}
+
 	get context(): ObjectContext | undefined
 	{
 		return this.navigation.context
@@ -146,7 +161,9 @@ export class PropertySelect
 
 	get usedPaths(): readonly string[]
 	{
-		return [...this.usedValue]
+		const paths = new Set(this.usedValue)
+		for (const [path, state] of this.pendingSelections) state.selected ? paths.add(path) : paths.delete(path)
+		return [...paths]
 	}
 
 	/** Configured nested columns, with translated full labels, for the root property list. */
@@ -168,6 +185,8 @@ export class PropertySelect
 			return this.navigate(path)
 		const property = this.search.results.find(result => result.property.path === path)?.property
 			|| this.context?.properties.find(candidate => candidate.path === path)
+			|| (this.search.status === 'idle' ? this.componentGroups.flatMap(group => group.properties)
+				.find(candidate => candidate.path === path) : undefined)
 			|| (!this.path && this.search.status === 'idle'
 				? this.usedPropertiesValue.find(candidate => candidate.path === path) : undefined)
 		if (property)
@@ -190,7 +209,10 @@ export class PropertySelect
 		if (this.disposed)
 			return
 		this.disposed = true
+		this.pendingSelections.clear()
 		this.suggestionsAbort?.abort()
+		this.componentsAbort?.abort()
+		this.componentsValue = []
 		this.searchEngine.cancel()
 		this.navigation.dispose()
 		this.intentions.dispose()
@@ -218,6 +240,7 @@ export class PropertySelect
 		if (this.disposed) return false
 		this.mounted = true
 		this.searchEngine.start(this.queryValue, this.navigation.trail)
+		await this.refreshComponents()
 		await this.refreshSuggestions()
 		return mounted
 	}
@@ -239,6 +262,7 @@ export class PropertySelect
 		this.searchEngine.cancel()
 		const restored = await this.navigation.restore(state.branch, state.current)
 		if (this.disposed) return false
+		await this.refreshComponents()
 		await this.refreshSuggestions()
 		this.searchEngine.start(this.queryValue, this.navigation.trail)
 		this.saveState()
@@ -253,6 +277,7 @@ export class PropertySelect
 		this.queryValue = ''
 		this.searchEngine.cancel()
 		const result = await this.navigation.restore(path.split('.'), path.split('.').length)
+		if (result) await this.refreshComponents()
 		this.saveState()
 		return result
 	}
@@ -266,17 +291,36 @@ export class PropertySelect
 	{
 		this.assertLive()
 		const generation = ++ this.navigationGeneration
+		this.componentsAbort?.abort()
 		this.searchEngine.cancel()
 		const committed = await this.navigation.navigate(path)
 		if (!this.disposed && (generation === this.navigationGeneration))
 			this.searchEngine.start(this.queryValue, this.navigation.trail)
-		if (committed) this.saveState()
+		if (committed && (generation === this.navigationGeneration)) {
+			await this.refreshComponents()
+			this.saveState()
+		}
 		return committed
 	}
 
-	select(path: PropertyPath, action?: SelectionIntent['action']): Promise<Outcome | undefined>
+	async select(path: PropertyPath, action?: SelectionIntent['action']): Promise<Outcome | undefined>
 	{
-		return this.intentions.select(path, action)
+		const normalised = normalisePath(path)
+		const finish = this.optimisticSelection([normalised], action === 'add' || !this.usedPaths.includes(normalised))
+		try { return await this.intentions.select(normalised, action) }
+		finally { finish() }
+	}
+
+	async selectComponent(path: PropertyPath, selected: boolean): Promise<void>
+	{
+		this.assertLive()
+		const group = this.componentGroups.find(group => group.property.path === normalisePath(path))
+		if (!group) return
+		const paths = group.properties.filter(property => this.usedPaths.includes(property.path) !== selected)
+			.map(property => property.path)
+		const finish = this.optimisticSelection(paths, selected)
+		try { await this.intentions.selectMany(paths, selected ? 'add' : undefined) }
+		finally { finish() }
 	}
 
 	setConfiguration(configuration: { advice?: readonly PropertyPath[]; usedPaths?: readonly PropertyPath[] }): void
@@ -346,12 +390,49 @@ export class PropertySelect
 		}
 	}
 
+	private optimisticSelection(paths: readonly string[], selected: boolean): () => void
+	{
+		const state = { selected }
+		for (const path of paths) this.pendingSelections.set(path, state)
+		this.emit({ type: 'change' })
+		return () => {
+			for (const path of paths) if (this.pendingSelections.get(path) === state) this.pendingSelections.delete(path)
+			if (!this.disposed) this.emit({ type: 'change' })
+		}
+	}
+
 	private persistenceFailed(error: unknown): void
 	{
 		if (this.disposed) return
 		this.persistenceErrorValue = error
 		this.emit({ type: 'error', error })
 	}
+
+	private async refreshComponents(): Promise<void>
+	{
+		this.componentsAbort?.abort()
+		const abort = this.componentsAbort = new AbortController()
+		const context = this.context
+		this.componentsValue = []
+		this.componentsPath = context?.path ?? ''
+		if (!context || this.disposed) return
+		const groups: ComponentGroup[] = []
+		for (const property of context.properties) {
+			if (abort.signal.aborted || this.disposed) return
+			if (property.kind !== 'relation' || !property.component) continue
+			try {
+				const linked = await this.metadata.context(this.root, property.path, abort.signal)
+				groups.push({ property, properties: linked.properties })
+			}
+			catch (error) {
+				if (!abort.signal.aborted && !this.disposed) this.emit({ type: 'error', error })
+			}
+		}
+		if (abort.signal.aborted || this.disposed || this.path !== context.path) return
+		this.componentsValue = groups
+		this.emit({ type: 'change' })
+	}
+
 
 	private async refreshSuggestions(): Promise<void>
 	{

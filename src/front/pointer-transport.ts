@@ -75,7 +75,7 @@ export class PointerTransport
 		const button = (event.target as Element).closest<HTMLElement>('button[data-path]')
 		if (!button || !this.root.contains(button) || !button.dataset.path
 			|| button.closest('.ps-suggestions') || button.classList.contains('ps-open')
-			|| button.classList.contains('ps-locate')) return
+			|| button.classList.contains('ps-locate') || button.dataset.action === 'group') return
 		// Horizontal breadcrumb scrolling keeps its native touch policy.
 		if (event.pointerType === 'touch' && button.closest('.ps-breadcrumb')) return
 		const sample = sampleOf(event)
