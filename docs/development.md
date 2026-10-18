@@ -24,5 +24,15 @@ It uses the same Playwright configuration and local server lifecycle as the path
 truncation at desktop and mobile viewport widths. It starts and closes its own ephemeral localhost server and uses
 `PS_PLAYWRIGHT_MODULE` when supplied.
 
+`test/browser-row-alignment.mjs` compares 31 selector rows, including a group heading, with actual list row markup
+and the installed `ux-core` and `list` styles. It checks identical heights and absolute positions for headings,
+search fields and every row at desktop and mobile widths, three inherited font sizes and four zoom levels.
+Run it with `node test/browser-row-alignment.mjs`;
+it uses the same Playwright configuration and local server lifecycle as the path checks.
+Selector rows inherit the host typography and use the same `.6em` vertical padding and inline checkbox layout as list
+cells, so their height follows the same content-based calculation.
+The breadcrumb uses the list heading's `28px` line height; the search field uses the list filter's `28px` border-box
+height, top border and `6px` horizontal padding. The search container adds the same bottom separator as the table cell.
+
 The standalone demonstration records begin, move, end and cancel intentions without importing `table`, `list`, `home`
 or `framework`.
